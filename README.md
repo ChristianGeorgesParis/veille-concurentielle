@@ -60,6 +60,7 @@ aucune dépendance tierce). Pages disponibles :
 | `/` | Tableau de bord : statistiques, alertes filtrables (concurrent / type), badges par type |
 | `/snapshots` | Sources surveillées et date du dernier scan |
 | `/snapshot?u=…&c=…` | Contenu d'un instantané + navigation dans l'historique |
+| `/diff?u=…&c=…&a=…&b=…` | **Comparaison côte à côte** de deux versions : changements et ajouts surlignés (difflib) |
 | `/rapports` et `/rapport?n=…` | Rapports Markdown générés, lecture intégrée |
 | `/health` | Sonde JSON pour supervision |
 | Bouton « Lancer un scan » | Déclenche une collecte immédiate (verrou anti double-scan) |

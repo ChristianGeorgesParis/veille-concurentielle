@@ -70,6 +70,12 @@ PAGE = """<!DOCTYPE html>
                margin-bottom:-2px; }
   nav.tabs a.active, nav.tabs a:hover { color:var(--accent);
                border-bottom-color:var(--accent); }
+  .diffwrap { overflow-x:auto; }
+  table.diff { font-size:.78rem; border-collapse:collapse; width:100%; }
+  table.diff th, table.diff td { padding:2px 6px; vertical-align:top;
+                                 border:1px solid #e5e7eb; }
+  table.diff .diff_header { background:#f3f4f6; color:var(--muted); }
+  label { font-size:.85rem; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -191,6 +197,13 @@ def snapshots_page(store, settings, flash=""):
     return render_page(body)
 
 
+def _version_select(name, rows, selected):
+    return "".join(
+        f'<option value="{i}"{" selected" if i == selected else ""}>'
+        f'{fmt_ts(r[2])}</option>'
+        for i, r in enumerate(rows))
+
+
 def snapshot_page(store, settings, query, flash=""):
     url = query.get("u", [""])[0]
     competitor = query.get("c", [""])[0]
@@ -205,13 +218,30 @@ def snapshot_page(store, settings, query, flash=""):
         body = '<p class="muted">Aucun instantané pour cette source.</p>'
         return render_page(body)
 
-    selects = "".join(
-        f'<option value="{i}">{fmt_ts(r[2])}</option>' if i else
-        f'<option value="{i}" selected>{fmt_ts(r[2])} (dernier)</option>'
-        for i, r in enumerate(rows))
+    try:
+        v = int(query.get("v", ["0"])[0])
+    except ValueError:
+        v = 0
+    v = max(0, min(v, len(rows) - 1))
+
+    selects = _version_select("v", rows, v)
+    # Sélecteurs de comparaison : a = version de référence, b = version comparée
+    diff_selects = "".join(
+        f'<select name="{name}">{_version_select(name, rows, sel)}</select>'
+        for name, sel in (("a", min(1, len(rows) - 1)), ("b", 0)))
+    diff_form = ""
+    if len(rows) >= 2:
+        diff_form = f"""
+<form class="inline" method="get" action="/diff">
+  <input type="hidden" name="u" value="{esc(url)}">
+  <input type="hidden" name="c" value="{esc(competitor)}">
+  <label>Comparer</label>
+  {diff_selects}
+  <button>Comparaison côte à côte</button>
+</form>"""
     body = f"""
 <div class="card">
-<h2>{esc(rows[0][0] or url)}</h2>
+<h2>{esc(rows[v][0] or url)}</h2>
 <p class="muted">{esc(competitor)} — <span class="url">{esc(url)}</span></p>
 <form class="inline" method="get" action="/snapshot">
   <input type="hidden" name="u" value="{esc(url)}">
@@ -219,8 +249,70 @@ def snapshot_page(store, settings, query, flash=""):
   <select name="v">{selects}</select>
   <button>Afficher</button>
 </form>
+{diff_form}
 <p><b>Historique :</b> {len(rows)} instantané(s)</p>
-<pre>{esc(rows[0][1])}</pre>
+<pre>{esc(rows[v][1])}</pre>
+</div>"""
+    return render_page(body)
+
+
+def diff_page(store, settings, query, flash=""):
+    """Comparaison côte à côte de deux versions d'une même source."""
+    import difflib
+
+    url = query.get("u", [""])[0]
+    competitor = query.get("c", [""])[0]
+    if not url or not competitor:
+        body = '<p class="muted">Paramètres manquants.</p>'
+        return render_page(body)
+    rows = store.query(
+        "SELECT title, content, fetched_at FROM snapshots "
+        "WHERE competitor=? AND url=? ORDER BY fetched_at DESC",
+        (competitor, url))
+    if len(rows) < 2:
+        body = ('<p class="muted">Il faut au moins deux instantanés pour comparer '
+                'cette source. Lancez des scans réguliers.</p>')
+        return render_page(body)
+
+    def _idx(name, default):
+        try:
+            return int(query.get(name, [str(default)])[0])
+        except ValueError:
+            return default
+
+    a = max(0, min(_idx("a", 1), len(rows) - 1))
+    b = max(0, min(_idx("b", 0), len(rows) - 1))
+
+    # a = version plus ancienne (gauche), b = plus récente (droite)
+    if rows[a][2] < rows[b][2]:
+        old, new = rows[a], rows[b]
+    else:
+        old, new = rows[b], rows[a]
+
+    old_lines = old[1].split(". ")
+    new_lines = new[1].split(". ")
+    hd = difflib.HtmlDiff(tabsize=2, wrapcolumn=60)
+    table = hd.make_table(
+        old_lines, new_lines,
+        fromdesc=f"Avant — {fmt_ts(old[2])}",
+        todesc=f"Après — {fmt_ts(new[2])}",
+        context=False, numlines=5)
+
+    selects = "".join(
+        f'<select name="{name}">{_version_select(name, rows, sel)}</select>'
+        for name, sel in (("a", rows.index(old)), ("b", rows.index(new))))
+    body = f"""
+<div class="card">
+<h2>Comparaison — {esc(old[0] or url)}</h2>
+<p class="muted">{esc(competitor)} — <span class="url">{esc(url)}</span></p>
+<form class="inline" method="get" action="/diff">
+  <input type="hidden" name="u" value="{esc(url)}">
+  <input type="hidden" name="c" value="{esc(competitor)}">
+  {selects}
+  <button>Comparer</button>
+</form>
+<div class="diffwrap">{table}</div>
+<p><a href="/snapshot?u={urllib.parse.quote(url, safe="")}&c={urllib.parse.quote(competitor, safe="")}">← Retour à l'instantané</a></p>
 </div>"""
     return render_page(body)
 
@@ -309,6 +401,8 @@ def make_handler(settings, store):
                 self._send_html(200, snapshots_page(store, settings, flash))
             elif parsed.path == "/snapshot":
                 self._send_html(200, snapshot_page(store, settings, query, flash))
+            elif parsed.path == "/diff":
+                self._send_html(200, diff_page(store, settings, query, flash))
             elif parsed.path == "/rapports":
                 self._send_html(200, reports_page(store, settings, flash))
             elif parsed.path == "/rapport":
