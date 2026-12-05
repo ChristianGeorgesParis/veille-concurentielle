@@ -1,0 +1,10 @@
+[Unit]
+Description=Timer de l'agent de veille concurrentielle (toutes les 6 heures)
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+Persistent=true
+Unit=veille.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+# Configuration de l'agent de veille concurrentielle
+db_path: /var/lib/veille/veille.db
+report_dir: /var/lib/veille/reports
+timeout: 20
+user_agent: "veille-agent/1.1 (+self-hosted)"
+
+keywords:
+  - lancement
+  - tarif
+  - promotion
+  - levée de fonds
+
+competitors:
+  - name: "Concurrent A"
+    sources:
+      - type: web
+        url: https://www.concurrent-a.com
+      - type: rss
+        url: https://www.concurrent-a.com/blog/feed.xml
+      - type: pricing
+        url: https://www.concurrent-a.com/tarifs
+
+  - name: "Concurrent B"
+    sources:
+      - type: rss
+        url: https://blog.concurrent-b.com/feed.xml
+      - type: web
+        url: https://www.concurrent-b.com

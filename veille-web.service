@@ -1,0 +1,15 @@
+[Unit]
+Description=Interface web locale de veille concurrentielle
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=veille
+Group=veille
+WorkingDirectory=/opt/veille
+ExecStart=/opt/veille/venv/bin/python -m veille.agent -c /etc/veille/config.yaml serve --host 127.0.0.1 --port 8080
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

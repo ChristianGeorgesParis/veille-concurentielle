@@ -1,0 +1,11 @@
+[Unit]
+Description=Agent de veille concurrentielle (scan ponctuel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=veille
+Group=veille
+WorkingDirectory=/opt/veille
+ExecStart=/opt/veille/venv/bin/python -m veille.agent -c /etc/veille/config.yaml scan
